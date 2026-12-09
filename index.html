@@ -1,0 +1,964 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MehSync</title>
+<script src="/vendor/peerjs.min.js"></script>
+<style>
+:root {
+  --bg: #eef2f3; --panel: #ffffff; --ink: #14201f; --muted: #5a6b69; --line: #d5dedd;
+  --accent: #e4572e; --accent-ink: #ffffff; --stage: #0b1112; --soft: #e3eaeb; --good: #1f8a5b;
+  --warn: #b8860b;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "DM Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1516; --panel: #151e20; --ink: #e4eeec; --muted: #8fa3a0; --line: #263234;
+    --accent: #ff7a52; --accent-ink: #1a0c07; --stage: #050909; --soft: #1d292b; --good: #4cc790;
+    --warn: #e0b040;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1516; --panel: #151e20; --ink: #e4eeec; --muted: #8fa3a0; --line: #263234;
+  --accent: #ff7a52; --accent-ink: #1a0c07; --stage: #050909; --soft: #1d292b; --good: #4cc790;
+  --warn: #e0b040;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 14px;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.btn {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 14px; font-weight: 500;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.field {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 9px 12px; min-width: 0; width: 100%;
+}
+
+#landing { max-width: 440px; margin: 8vh auto 0; display: grid; gap: 22px; }
+.brand { font: 800 44px/1 var(--display); letter-spacing: -0.02em; margin: 0; }
+.brand span { color: var(--accent); }
+.tag { color: var(--muted); margin: 8px 0 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 12px; }
+.card h2 { margin: 0; font: 700 14px var(--display); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.row { display: flex; gap: 8px; }
+.err { color: var(--accent); margin: 0; min-height: 1.2em; }
+.fine { color: var(--muted); font-size: 13px; margin: 0; }
+
+#room { height: calc(100dvh - 28px); min-height: 0; }
+header.bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+header.bar .brand { font-size: 22px; margin-right: auto; }
+.pill { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 10px; font-size: 13px; color: var(--muted); }
+.pill b { color: var(--ink); font-weight: 700; }
+.main { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; min-height: 0; }
+.left { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; overflow-y: auto; }
+.stage { position: relative; background: var(--stage); border-radius: 10px; aspect-ratio: 16 / 9; width: 100%; max-height: 62vh; overflow: hidden; flex: none; margin-inline: auto; }
+.stage #box, .stage #box iframe, .stage #box video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+.placeholder { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: #8fa3a0; padding: 20px; gap: 6px; }
+.placeholder strong { font: 700 20px var(--display); color: #e4eeec; }
+.note { background: var(--soft); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--muted); }
+.note.warn { background: #3a2a0a; color: var(--warn); }
+.lost { background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 8px 12px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.addbar { display: flex; gap: 8px; }
+.qhead { display: flex; align-items: center; justify-content: space-between; }
+.qhead h2 { margin: 0; font: 700 14px var(--display); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+#queue { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+#queue li { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+#queue li.cur { border-color: var(--accent); }
+#queue .info { min-width: 0; flex: 1; }
+#queue .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+#queue .m { font-size: 12px; color: var(--muted); }
+#queue .live { color: var(--good); font-weight: 700; }
+.empty { color: var(--muted); padding: 10px 2px; }
+
+.controls {
+  display: flex; align-items: center; gap: 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 8px; flex-wrap: nowrap;
+}
+.controls input[type=range] { flex: 1 1 auto; min-width: 60px; accent-color: var(--accent); }
+.controls .pill { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.controls .state { min-width: 34px; text-align: center; }
+.controls .proto { font-size: 11px; color: var(--muted); }
+
+.chat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.chat h2 { margin: 0; padding: 0 2px; font: 700 14px var(--display); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.chat-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.unlock-playback { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; box-shadow: 0 4px 24px #0008; }
+#msgs { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.msg { overflow-wrap: anywhere; }
+.msg .who { font-weight: 700; margin-right: 6px; }
+.msg .ts { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.msg.sys { color: var(--muted); font-size: 13px; font-style: italic; }
+.msg.me .who { color: var(--accent); }
+.chat form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
+#room:fullscreen, #room.theater-mode {
+  position: fixed; inset: 0; z-index: 20; width: 100vw; height: 100dvh;
+  padding: 12px; background: var(--bg); display: block;
+}
+#room:fullscreen .main, #room.theater-mode .main {
+  height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 12px;
+}
+#room:fullscreen .left, #room.theater-mode .left { overflow: hidden; min-height: 0; }
+#room:fullscreen .stage, #room.theater-mode .stage {
+  flex: 1 1 auto; min-height: 0; max-height: none; aspect-ratio: auto;
+}
+#room:fullscreen .note, #room.theater-mode .note,
+#room:fullscreen .lost, #room.theater-mode .lost,
+#room:fullscreen .addbar, #room.theater-mode .addbar,
+#room:fullscreen .qhead, #room.theater-mode .qhead,
+#room:fullscreen #queue, #room.theater-mode #queue { display: none !important; }
+#room:fullscreen .chat, #room.theater-mode .chat { height: 100%; min-height: 0; }
+#room:fullscreen .stage #box, #room.theater-mode .stage #box { position: absolute; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; z-index: 5; max-width: 90vw; }
+
+@media (max-width: 880px) {
+  #room { height: auto; min-height: calc(100dvh - 28px); }
+  #room:fullscreen, #room.theater-mode { height: 100dvh; padding: 8px; }
+  #room:fullscreen .main, #room.theater-mode .main { grid-template-columns: minmax(0, 1fr) minmax(220px, 34vw); }
+  .main { grid-template-columns: minmax(0, 1fr); }
+  .left { overflow: visible; }
+  .chat { height: 440px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+
+<section id="landing">
+  <div>
+    <h1 class="brand">Meh<span>Sync</span></h1>
+    <p class="tag">Watch videos together. One person hosts, everyone shares the remote.</p>
+  </div>
+  <p id="landerr" class="err" role="alert"></p>
+  <div class="card">
+    <h2>Your name</h2>
+    <input id="name" class="field" maxlength="24" placeholder="e.g. Sam" autocomplete="nickname">
+  </div>
+  <div class="card">
+    <h2>Host a room</h2>
+    <button id="host" class="btn primary">Start a room</button>
+    <p class="fine">You become the host. Keep this tab open: the room and the chat run through it.</p>
+  </div>
+  <div class="card">
+    <h2>Join a room</h2>
+    <div class="row">
+      <input id="code" class="field" maxlength="12" placeholder="Room code" autocapitalize="none" autocomplete="off" spellcheck="false">
+      <button id="join" class="btn">Join</button>
+    </div>
+  </div>
+  <p id="filewarn" class="fine" hidden>You opened this file directly from disk. YouTube blocks embeds there, so put it on any static host (GitHub Pages, Netlify) or run a local server such as <code>python -m http.server</code> and open it from http://localhost.</p>
+</section>
+
+<section id="room" hidden>
+  <div class="main">
+    <div class="left">
+      <div class="stage" id="stage">
+        <div id="box"></div>
+        <div class="placeholder" id="ph"><strong>Nothing playing</strong><span>Paste a video link or an embed code below to start the queue.</span></div>
+        <button id="unlockPlayback" class="btn primary unlock-playback" hidden>Enable synchronized playback</button>
+      </div>
+
+      <div class="controls" id="controls">
+        <button class="btn small" id="cPlay" title="Play/Pause (Space)">▶︎</button>
+        <button class="btn small" id="cBack" title="−10 seconds">« 10s</button>
+        <button class="btn small" id="cFwd" title="+10 seconds">10s »</button>
+        <input type="range" id="cSeek" min="0" max="100" step="0.1" value="0" aria-label="Seek">
+        <span class="pill" id="cTime">0:00 / 0:00</span>
+        <span class="pill state" id="cState" title="State">⏸</span>
+        <span class="pill proto" id="cProto" title="Detected control protocol"></span>
+      </div>
+
+      <div class="note" id="note" hidden></div>
+      <div class="lost" id="lost" hidden><span>Connection to the host was lost.</span><button class="btn small" id="rejoin">Rejoin</button></div>
+      <form class="addbar" id="addform">
+        <input id="url" class="field" placeholder="Paste a video link or an embed code" autocomplete="off" spellcheck="false">
+        <button class="btn primary" type="submit">Add</button>
+        <button class="btn" type="button" id="next">Skip</button>
+      </form>
+      <div class="qhead"><h2>Queue</h2><span class="pill" id="qcount">0</span></div>
+      <ul id="queue"></ul>
+    </div>
+    <aside class="chat">
+      <div class="chat-head">
+        <h2>Chat</h2>
+        <div class="chat-tools">
+          <span class="pill" id="role"></span>
+          <span class="pill" id="members" title=""></span>
+          <button id="theater" class="btn small" aria-pressed="false">Theater mode</button>
+          <button id="invite" class="btn small">Copy room code</button>
+          <button id="leave" class="btn small">Leave</button>
+        </div>
+      </div>
+      <div id="msgs" aria-live="polite"></div>
+      <form id="chatform"><input id="text" class="field" maxlength="500" placeholder="Say something" autocomplete="off"><button class="btn primary" type="submit">Send</button></form>
+    </aside>
+  </div>
+</section>
+
+<div id="toast" role="status" hidden></div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s) => document.querySelector(s);
+const now = () => Date.now();
+const uid = () => Math.random().toString(36).slice(2, 10);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+};
+const PEER_OPTIONS = { host: location.hostname, port: location.port || (location.protocol === 'https:' ? 443 : 80), path: '/peerjs', secure: location.protocol === 'https:' };
+const CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
+const newCode = () => Array.from({ length: 6 }, () => CHARS[Math.floor(Math.random() * CHARS.length)]).join('');
+
+let isHost = false, peer = null, hostConn = null, code = '', myName = '', inRoom = false;
+const conns = new Map();
+const S = { queue: [], currentId: null, playing: false, time: 0, at: 0, seq: 0, act: '' };
+let chat = [];
+let quiet = 0;
+let playbackUnlocked = false;
+const P = { id: null, impl: null };
+let heartbeat = null;
+
+const curTime = () => (S.playing ? S.time + (now() - S.at) / 1000 : S.time);
+
+function toast(text) {
+  const t = $('#toast'); t.textContent = text; t.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 4500);
+}
+function fmt(s) {
+  s = Math.max(0, Math.floor(Number(s) || 0));
+  const m = Math.floor(s / 60), r = s % 60;
+  return m + ':' + String(r).padStart(2, '0');
+}
+
+/* ---------- link parsing ---------- */
+function parseVideo(raw) {
+  raw = String(raw || '').trim();
+  const m = raw.match(/<iframe[^>]*\ssrc=["']([^"']+)["']/i);
+  if (m) raw = m[1].replace(/&amp;/g, '&');
+  if (raw.startsWith('//')) raw = 'https:' + raw;
+  let u; try { u = new URL(raw); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const h = u.hostname.replace(/^(www|m)\./, '');
+  let id = null;
+  if (h === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (h === 'youtube.com' || h === 'youtube-nocookie.com' || h === 'music.youtube.com') {
+    if (u.pathname === '/watch') id = u.searchParams.get('v');
+    else { const mm = u.pathname.match(/^\/(embed|shorts|live|v)\/([\w-]{11})/); if (mm) id = mm[2]; }
+  }
+  if (id && /^[\w-]{11}$/.test(id)) return { kind: 'youtube', vid: id, url: 'https://www.youtube.com/watch?v=' + id };
+  if (h === 'vimeo.com' || h === 'player.vimeo.com') {
+    const mm = u.pathname.match(/(\d{5,})/);
+    if (mm) {
+      const hash = u.searchParams.get('h') || (u.pathname.match(/\/\d+\/([a-f0-9]{8,})/i) || [])[1];
+      return { kind: 'vimeo', vid: mm[1], url: 'https://vimeo.com/' + mm[1] + (hash ? '/' + hash : '') };
+    }
+  }
+  if (/\.(mp4|webm|ogv|ogg|mov|m4v)$/i.test(u.pathname)) return { kind: 'file', url: u.href };
+  return { kind: 'embed', url: u.href };
+}
+function fallbackTitle(v) {
+  if (v.kind === 'youtube') return 'YouTube video';
+  if (v.kind === 'vimeo') return 'Vimeo video';
+  try { const u = new URL(v.url); return v.kind === 'file' ? decodeURIComponent(u.pathname.split('/').pop()) : u.hostname; } catch { return 'Video'; }
+}
+async function fetchTitle(v) {
+  try {
+    let u;
+    if (v.kind === 'youtube') u = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(v.url);
+    else if (v.kind === 'vimeo') u = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(v.url);
+    else return null;
+    const r = await fetch(u); if (!r.ok) return null;
+    const j = await r.json(); return String(j.title || '').slice(0, 120) || null;
+  } catch { return null; }
+}
+
+/* ---------- script loading ---------- */
+const loaded = {};
+function loadScript(src) {
+  return loaded[src] || (loaded[src] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.onload = res;
+    s.onerror = () => rej(new Error('load failed')); document.head.appendChild(s);
+  }));
+}
+function ytReady() {
+  return loaded.yt || (loaded.yt = new Promise((res, rej) => {
+    if (window.YT && YT.Player) return res();
+    window.onYouTubeIframeAPIReady = res;
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => rej(new Error('load failed')); document.head.appendChild(s);
+  }));
+}
+
+/* ---------- player adapters ---------- */
+function makeYT(box, item, cb) {
+  const wrap = document.createElement('div'); box.appendChild(wrap);
+  let p = null, ready = false, state = -1;
+  ytReady().then(() => {
+    p = new YT.Player(wrap, {
+      videoId: item.vid, width: '100%', height: '100%',
+      playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: isHost ? 1 : 0, disablekb: isHost ? 0 : 1 },
+      events: {
+        onReady: () => { ready = true; cb(); },
+        onStateChange: (e) => {
+          state = e.data; const t = p.getCurrentTime();
+          if (e.data === 1) onLocal('play', t);
+          else if (e.data === 2) onLocal('pause', t);
+          else if (e.data === 0) onLocal('ended', t);
+        }
+      }
+    });
+  }).catch(() => toast('Could not load the YouTube player.'));
+  return {
+    controllable: true, protocol: 'YouTube API',
+    play() { if (ready) p.playVideo(); }, pause() { if (ready) p.pauseVideo(); },
+    seek(t) { if (ready) p.seekTo(t, true); },
+    time() { return ready ? p.getCurrentTime() : 0; },
+    duration() { return ready ? p.getDuration() : 0; },
+    isPlaying() { return state === 1; },
+    unlock() { if (ready) { p.mute(); p.playVideo(); p.unMute(); p.pauseVideo(); } },
+    destroy() { try { p && p.destroy(); } catch {} }
+  };
+}
+function makeVimeo(box, item, cb) {
+  const wrap = document.createElement('div'); box.appendChild(wrap);
+  let p = null, playing = false, t = 0, dur = 0;
+  loadScript('https://player.vimeo.com/api/player.js').then(() => {
+    p = new Vimeo.Player(wrap, { url: item.url, responsive: false, controls: isHost });
+    p.on('play', (d) => { playing = true; t = d.seconds; onLocal('play', d.seconds); });
+    p.on('pause', (d) => { playing = false; t = d.seconds; onLocal('pause', d.seconds); });
+    p.on('seeked', (d) => { t = d.seconds; onLocal('seek', d.seconds); });
+    p.on('timeupdate', (d) => { t = d.seconds; dur = d.duration || dur; });
+    p.on('ended', () => onLocal('ended', 0));
+    p.ready().then(() => { p.getDuration().then((x) => { dur = x || 0; }).catch(() => {}); cb(); });
+  }).catch(() => toast('Could not load the Vimeo player.'));
+  return {
+    controllable: true, protocol: 'Vimeo API',
+    play() { p && p.play().catch(() => {}); }, pause() { p && p.pause().catch(() => {}); },
+    seek(s) { t = s; p && p.setCurrentTime(s).catch(() => {}); },
+    time() { return t; }, duration() { return dur; },
+    isPlaying() { return playing; },
+    unlock() { if (!p) return; return p.setVolume(0).then(() => p.play()).then(() => p.pause()).then(() => p.setVolume(1)).catch(() => {}); },
+    destroy() { try { p && p.destroy(); } catch {} }
+  };
+}
+function makeFile(box, item, cb) {
+  const v = document.createElement('video'); v.controls = isHost; v.playsInline = true; v.src = item.url; box.appendChild(v);
+  v.addEventListener('play', () => onLocal('play', v.currentTime));
+  v.addEventListener('pause', () => { if (!v.ended) onLocal('pause', v.currentTime); });
+  v.addEventListener('seeked', () => onLocal('seek', v.currentTime));
+  v.addEventListener('ended', () => onLocal('ended', v.currentTime));
+  setTimeout(cb, 0);
+  return {
+    controllable: true, protocol: 'HTML5 video',
+    play() { v.play().catch(() => {}); }, pause() { v.pause(); },
+    seek(t) { v.currentTime = t; }, time() { return v.currentTime; },
+    duration() { return isFinite(v.duration) ? v.duration : 0; },
+    isPlaying() { return !v.paused && !v.ended; },
+    unlock() { v.muted = true; return v.play().then(() => { v.pause(); v.muted = false; }).catch(() => { v.muted = false; }); },
+    destroy() { v.pause(); v.removeAttribute('src'); v.load(); }
+  };
+}
+
+/* ---------- smart embed: cascade of protocols ---------- */
+function makeSmartEmbed(box, item, cb) {
+  const f = document.createElement('iframe');
+  f.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+  f.setAttribute('allowfullscreen', '');
+  f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-forms');
+  f.referrerPolicy = 'strict-origin-when-cross-origin';
+  f.src = item.url;
+  box.appendChild(f);
+
+  const url = item.url.toLowerCase();
+  let protocol = 'none';
+  let vkPlayer = null;
+  let vkReady = false;
+  let vkTime = 0;
+  let vkDuration = 0;
+  let playing = false;
+  // Most embeds accept commands but never report their position. For those we keep our own clock,
+  // updated by the commands we send, so that seeking and drift checks still work.
+  let mBase = 0, mAt = now(), mPlaying = false;
+  const mTime = () => mBase + (mPlaying ? (now() - mAt) / 1000 : 0);
+
+  // ── detect & prepare ──
+  if (/youtube\.com\/embed|youtube-nocookie\.com\/embed|youtu\.be/.test(url)) {
+    try {
+      const u = new URL(f.src);
+      u.searchParams.set('enablejsapi', '1');
+      f.src = u.toString();
+    } catch {}
+    protocol = 'yt';
+  } else if (/player\.vimeo\.com|vimeo\.com\/video/.test(url)) {
+    protocol = 'vimeo';
+  } else if (/vk\.com\/video_ext\.php|vkvideo\.ru\/video_ext\.php/.test(url)) {
+    // VK regular video: needs js_api=1 and VK.VideoPlayer
+    try {
+      const u = new URL(f.src);
+      u.searchParams.set('js_api', '1');
+      f.src = u.toString();
+    } catch {}
+    protocol = 'vk';
+    loadScript('https://vk.com/js/api/videoplayer.js').then(() => {
+      try {
+        vkPlayer = VK.VideoPlayer(f);
+
+        // Ждём инициализации плеера
+        vkPlayer.on('inited', () => {
+          vkReady = true;
+          try { vkDuration = vkPlayer.getDuration() || 0; } catch {}
+          cb(); // сообщаем, что плеер готов
+        });
+
+        // Следим за временем и длительностью
+        vkPlayer.on('timeupdate', (state) => {
+          if (state) {
+            if (typeof state.time === 'number') vkTime = state.time;
+            if (typeof state.duration === 'number' && state.duration > 0) vkDuration = state.duration;
+          }
+        });
+
+        // Состояние воспроизведения
+        vkPlayer.on('started', () => { playing = true; });
+        vkPlayer.on('paused', () => { playing = false; });
+        vkPlayer.on('ended', () => { playing = false; });
+
+        // Если inited уже произошёл (маловероятно, но на всякий случай)
+        try {
+          if (vkPlayer.getState && vkPlayer.getState() !== 'uninited') {
+            vkReady = true;
+            vkDuration = vkPlayer.getDuration() || 0;
+            cb();
+          }
+        } catch {}
+      } catch (e) {
+        console.warn('VK VideoPlayer init failed:', e);
+        protocol = 'none';
+        cb();
+      }
+    }).catch(() => { protocol = 'none'; cb(); });
+  } else if (/live\.vkvideo\.ru\/app\/embed/.test(url)) {
+    protocol = 'vklive';
+  } else if (/tiktok\.com\/player\/v1/.test(url)) {
+    protocol = 'tiktok';
+  } else {
+    protocol = 'playerjs';
+  }
+
+  // Для всех протоколов, кроме VK, сообщаем о готовности, когда iframe загрузился.
+  // Раньше команда уходила до загрузки и терялась.
+  if (protocol !== 'vk') {
+    let fired = false;
+    const go = () => { if (!fired) { fired = true; setTimeout(cb, 400); } };
+    f.addEventListener('load', go);
+    setTimeout(go, 6000);
+  }
+
+  function post(msg) {
+    try { f.contentWindow.postMessage(msg, '*'); } catch {}
+  }
+
+  return {
+    get controllable() { return protocol !== 'none'; },   // accepts commands
+    get blind() { return protocol !== 'vk'; },            // cannot report its own position or state
+    protocol: ({ yt: 'YouTube postMessage', vimeo: 'Vimeo postMessage', vk: 'VK VideoPlayer API',
+                 vklive: 'VK Live postMessage', tiktok: 'TikTok postMessage', playerjs: 'Player.js (speculative)', none: 'no API' })[protocol],
+
+    play() {
+      if (protocol === 'yt') post(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }));
+      else if (protocol === 'vimeo') post(JSON.stringify({ method: 'play' }));
+      else if (protocol === 'vk' && vkPlayer && vkReady) { try { vkPlayer.play(); } catch {} }
+      else if (protocol === 'vklive') post('play');
+      else if (protocol === 'tiktok') post({ type: 'play', value: undefined, 'x-tiktok-player': true });
+      else if (protocol === 'playerjs') post(JSON.stringify({ context: 'player.js', version: '0.0.11', method: 'play' }));
+      mBase = mTime(); mAt = now(); mPlaying = true;
+      playing = true;
+    },
+    pause() {
+      if (protocol === 'yt') post(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }));
+      else if (protocol === 'vimeo') post(JSON.stringify({ method: 'pause' }));
+      else if (protocol === 'vk' && vkPlayer && vkReady) { try { vkPlayer.pause(); } catch {} }
+      else if (protocol === 'vklive') post('pause');
+      else if (protocol === 'tiktok') post({ type: 'pause', value: undefined, 'x-tiktok-player': true });
+      else if (protocol === 'playerjs') post(JSON.stringify({ context: 'player.js', version: '0.0.11', method: 'pause' }));
+      mBase = mTime(); mPlaying = false;
+      playing = false;
+    },
+    seek(sec) {
+      const t = Number(sec) || 0;
+      if (protocol === 'yt') post(JSON.stringify({ event: 'command', func: 'seekTo', args: [t, true] }));
+      else if (protocol === 'vimeo') post(JSON.stringify({ method: 'setCurrentTime', value: t }));
+      else if (protocol === 'vk' && vkPlayer && vkReady) { try { vkPlayer.seek(t); } catch {} }
+      else if (protocol === 'tiktok') post({ type: 'seekTo', value: t, 'x-tiktok-player': true });
+      else if (protocol === 'playerjs') post(JSON.stringify({ context: 'player.js', version: '0.0.11', method: 'setCurrentTime', value: t }));
+      mBase = t; mAt = now();
+    },
+    time() {
+      if (protocol === 'vk') return vkTime;
+      return mTime();
+    },
+    duration() {
+      if (protocol === 'vk') return vkDuration;
+      return 0;
+    },
+    isPlaying() {
+      if (protocol === 'vk' && vkPlayer && vkReady) {
+        try { return vkPlayer.getState() === 'playing'; } catch { return playing; }
+      }
+      return mPlaying;
+    },
+    unlock() {},
+    destroy() { try { vkPlayer && vkPlayer.destroy(); } catch {} f.removeAttribute('src'); }
+  };
+}
+
+const MAKERS = { youtube: makeYT, vimeo: makeVimeo, file: makeFile, embed: makeSmartEmbed };
+
+function destroyPlayer() {
+  try { P.impl && P.impl.destroy(); } catch {}
+  P.impl = null; P.id = null; $('#box').textContent = '';
+}
+function loadItem(item) {
+  destroyPlayer();
+  $('#ph').hidden = !!item;
+  $('#note').hidden = true;
+  if (!item) { updatePlaybackGate(); return; }
+  P.id = item.id;
+  const impl = MAKERS[item.kind]($('#box'), item, () => { if (P.impl === impl) { impl.synced = true; syncPlayer(); } });
+  P.impl = impl;
+  const protoEl = $('#cProto');
+  if (protoEl) protoEl.textContent = impl.protocol || '';
+  if (!impl.controllable) {
+    $('#note').className = 'note warn';
+    $('#note').textContent = 'This player does not accept remote control. The buttons below cannot drive it, so everyone has to use the player’s own buttons.';
+    $('#note').hidden = false;
+  } else if (impl.blind) {
+    $('#note').className = 'note';
+    $('#note').textContent = 'This player accepts commands but cannot report where it is. The buttons control it for everyone. If someone uses the player’s own buttons, press Play or Pause here again to bring everyone back in line. The seek bar is not available; use the ±10 s buttons.';
+    $('#note').hidden = false;
+  } else {
+    $('#note').hidden = true;
+  }
+  updatePlaybackGate();
+}
+function updatePlaybackGate() {
+  const button = $('#unlockPlayback');
+  if (button) button.hidden = isHost || playbackUnlocked || !P.id || !P.impl || !P.impl.controllable;
+}
+function syncPlayer() {
+  const im = P.impl;
+  updatePlaybackGate();
+  if (!im || !im.synced || !im.controllable || (!isHost && !playbackUnlocked)) return;
+  try {
+    const want = curTime(); let acted = false;
+    if (im.blind && im.seenSeq !== S.seq) {
+      // New command (or first sync of this player): send it for real, even if our model of the player
+      // says nothing changed. The player may have been paused or moved with its own buttons.
+      im.seenSeq = S.seq;
+      if (S.act === 'seek' || Math.abs(im.time() - want) > 2) im.seek(want);
+      if (S.playing) im.play(); else im.pause();
+      quiet = now() + 900;
+      return;
+    }
+    if (Math.abs(im.time() - want) > 2) { im.seek(want); acted = true; }
+    if (S.playing && !im.isPlaying()) { im.play(); acted = true; }
+    else if (!S.playing && im.isPlaying()) { im.pause(); acted = true; }
+    if (acted) quiet = now() + 900;
+  } catch {}
+}
+function onLocal(a, time) {
+  if (!isHost || !S.currentId) return;
+  const t = Number(time) || 0;
+  if (a === 'play' && S.playing && Math.abs(t - curTime()) < 2.5) return;
+  if (a === 'pause' && !S.playing && Math.abs(t - S.time) < 1.5) return;
+  if (a === 'seek' && Math.abs(t - curTime()) < 1) return;
+  if (a === 'ended') send({ t: 'ended', id: S.currentId });
+  else send({ t: 'ctl', action: a, time: t, id: S.currentId });
+}
+setInterval(() => {
+  const im = P.impl;
+  if (!im || !im.controllable || im.blind || !im.synced) return;
+  let t; try { t = im.time(); } catch { return; }
+  if (S.playing) { if (im.isPlaying() && Math.abs(t - curTime()) > 3) onLocal('seek', t); }
+  else if (Math.abs(t - S.time) > 1.5) onLocal('seek', t);
+}, 800);
+
+/* ---------- shared state ---------- */
+const snapshot = () => ({ queue: S.queue, currentId: S.currentId, playing: S.playing, time: curTime(), seq: S.seq, act: S.act });
+function onState() {
+  renderQueue();
+  if (S.currentId !== P.id) loadItem(S.queue.find((i) => i.id === S.currentId) || null);
+  else syncPlayer();
+}
+function commit() { broadcast({ t: 'state', st: snapshot() }); onState(); }
+function setCurrent(id) { S.currentId = id; S.playing = true; S.time = 0; S.at = now(); }
+function advance() {
+  const idx = S.queue.findIndex((i) => i.id === S.currentId);
+  if (idx >= 0) S.queue.splice(idx, 1);
+  const next = S.queue[Math.max(idx, 0)];
+  if (next) setCurrent(next.id); else { S.currentId = null; S.playing = false; S.time = 0; }
+}
+
+/* ---------- messaging ---------- */
+function broadcast(msg) { conns.forEach(({ conn }) => { if (conn.open) { try { conn.send(msg); } catch {} } }); }
+function send(msg) {
+  if (isHost) hostApply(msg, myName, toast);
+  else if (hostConn && hostConn.open) hostConn.send(msg);
+  else toast('Not connected to the room.');
+}
+function hostApply(d, name, reply) {
+  switch (d.t) {
+    case 'chat': {
+      const text = String(d.text || '').trim().slice(0, 500);
+      if (text) addChatHost({ id: uid(), name, text, ts: now() });
+      break;
+    }
+    case 'add': {
+      if (S.queue.length >= 100) { reply('The queue is full.'); break; }
+      const v = parseVideo(String(d.url || '').slice(0, 2000));
+      if (!v) { reply('That does not look like a video link or embed code.'); break; }
+      const item = { id: uid(), ...v, title: fallbackTitle(v), by: name };
+      S.queue.push(item);
+      if (!S.currentId) setCurrent(item.id);
+      commit();
+      fetchTitle(v).then((t) => { if (t) { item.title = t; commit(); } });
+      break;
+    }
+    case 'ctl': {
+      if (d.id !== S.currentId) break;
+      const t = Math.max(0, Number(d.time) || 0);
+      if (d.action === 'play') { S.playing = true; S.time = t; S.at = now(); }
+      else if (d.action === 'pause') { S.playing = false; S.time = t; }
+      else if (d.action === 'seek') { S.time = t; S.at = now(); }
+      else break;
+      S.seq++; S.act = d.action;
+      commit();
+      break;
+    }
+    case 'ended': case 'next':
+      if (d.id === S.currentId) { advance(); commit(); }
+      break;
+    case 'play-item':
+      if (S.queue.some((i) => i.id === d.id)) { setCurrent(d.id); commit(); }
+      break;
+    case 'remove': {
+      if (d.id === S.currentId) advance();
+      else S.queue = S.queue.filter((i) => i.id !== d.id);
+      commit();
+      break;
+    }
+  }
+}
+
+/* ---------- chat ---------- */
+const chatKey = () => 'meh:chat:' + code;
+function saveChat() { store.set(chatKey(), JSON.stringify(chat.slice(-500))); }
+function loadChat() { try { chat = JSON.parse(store.get(chatKey()) || '[]'); if (!Array.isArray(chat)) chat = []; } catch { chat = []; } }
+function addChatHost(msg) {
+  chat.push(msg); if (chat.length > 500) chat.shift();
+  saveChat(); broadcast({ t: 'chat', msg }); renderMsg(msg);
+}
+function sysChat(text) { addChatHost({ id: uid(), sys: true, text, ts: now() }); }
+function renderMsg(m) {
+  const box = $('#msgs');
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const d = document.createElement('div');
+  d.className = 'msg' + (m.sys ? ' sys' : '') + (m.name === myName && !m.sys ? ' me' : '');
+  if (!m.sys) { const w = document.createElement('span'); w.className = 'who'; w.textContent = String(m.name || '?'); d.appendChild(w); }
+  d.appendChild(document.createTextNode(String(m.text || '')));
+  const ts = document.createElement('span'); ts.className = 'ts';
+  ts.textContent = ' ' + new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  d.appendChild(ts);
+  box.appendChild(d);
+  if (near) box.scrollTop = box.scrollHeight;
+}
+function renderChatAll() { $('#msgs').textContent = ''; chat.forEach(renderMsg); $('#msgs').scrollTop = 1e9; }
+
+/* ---------- rendering ---------- */
+function renderQueue() {
+  const ul = $('#queue'); ul.textContent = '';
+  $('#qcount').textContent = S.queue.length;
+  if (!S.queue.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'The queue is empty.'; li.style.border = '0'; li.style.background = 'none'; ul.appendChild(li); return; }
+  for (const it of S.queue) {
+    const li = document.createElement('li'); if (it.id === S.currentId) li.className = 'cur';
+    const info = document.createElement('div'); info.className = 'info';
+    const t = document.createElement('div'); t.className = 't'; t.textContent = it.title; t.title = it.title;
+    const m = document.createElement('div'); m.className = 'm';
+    if (it.id === S.currentId) { const l = document.createElement('span'); l.className = 'live'; l.textContent = 'Now playing · '; m.appendChild(l); }
+    m.appendChild(document.createTextNode(({ youtube: 'YouTube', vimeo: 'Vimeo', file: 'Video file', embed: 'Embedded player' })[it.kind] + ' · added by ' + it.by));
+    info.append(t, m); li.appendChild(info);
+    if (it.id !== S.currentId) {
+      const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Play'; b.dataset.act = 'play-item'; b.dataset.id = it.id; li.appendChild(b);
+    }
+    const r = document.createElement('button'); r.className = 'btn small'; r.textContent = 'Remove'; r.dataset.act = 'remove'; r.dataset.id = it.id; li.appendChild(r);
+    ul.appendChild(li);
+  }
+}
+function renderUsers(names) {
+  $('#members').innerHTML = '<b></b> watching';
+  $('#members').firstChild.textContent = names.length;
+  $('#members').title = names.join(', ');
+}
+function userNames() { return [myName + ' (host)', ...[...conns.values()].map((c) => c.name)]; }
+function broadcastUsers() { const n = userNames(); broadcast({ t: 'users', names: n }); renderUsers(n); }
+
+/* ---------- control panel UI ---------- */
+let seeking = false;
+// Position of the video as this client knows it. A player that cannot report its position
+// (blind) is not asked; the shared clock is used instead.
+function playerPos() {
+  const im = P.impl;
+  return im && im.controllable && !im.blind ? im.time() : curTime();
+}
+function updateControlsUI() {
+  const im = P.impl;
+  const dur = im && im.duration ? im.duration() : 0;
+  const t = playerPos();
+  if (!seeking && dur > 0) $('#cSeek').value = (t / dur) * 100;
+  $('#cTime').textContent = fmt(t) + ' / ' + (dur ? fmt(dur) : '–:––');
+  $('#cState').textContent = S.playing ? '▶' : '⏸';
+  $('#cPlay').textContent = S.playing ? '⏸' : '▶︎';
+  const disabled = !P.id;
+  ['cPlay','cBack','cFwd'].forEach((id) => { $('#' + id).disabled = disabled; });
+  $('#cSeek').disabled = disabled || !dur;
+}
+setInterval(updateControlsUI, 500);
+
+function ctl(action, time) {
+  if (!S.currentId) return;
+  if (isHost) {
+    hostApply({ t: 'ctl', action, time, id: S.currentId }, myName, toast);
+  } else {
+    send({ t: 'ctl', action, time, id: S.currentId });
+  }
+}
+$('#cPlay').onclick = () => {
+  const im = P.impl;
+  const t = playerPos();
+  ctl(S.playing ? 'pause' : 'play', t);
+};
+$('#cBack').onclick = () => {
+  const im = P.impl;
+  const base = playerPos();
+  ctl('seek', Math.max(0, base - 10));
+};
+$('#cFwd').onclick = () => {
+  const im = P.impl;
+  const base = playerPos();
+  ctl('seek', base + 10);
+};
+$('#cSeek').addEventListener('input', (e) => {
+  seeking = true;
+  const dur = P.impl && P.impl.duration ? P.impl.duration() : 0;
+  if (dur) $('#cTime').textContent = fmt(e.target.value * dur / 100) + ' / ' + fmt(dur);
+});
+$('#cSeek').addEventListener('change', (e) => {
+  const dur = P.impl && P.impl.duration ? P.impl.duration() : 0;
+  seeking = false;
+  if (!dur) return;
+  ctl('seek', e.target.value * dur / 100);
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) {
+    e.preventDefault(); $('#cPlay').click();
+  }
+});
+
+/* ---------- host / guest setup ---------- */
+const cleanName = (n, d) => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 24) || d;
+function uniqueName(n) {
+  const taken = new Set([myName, ...[...conns.values()].map((c) => c.name)]);
+  let out = n, i = 2; while (taken.has(out)) out = n + ' ' + i++;
+  return out;
+}
+function landErr(text) { $('#landerr').textContent = text || ''; }
+function backToLanding(text) {
+  try { peer && peer.destroy(); } catch {}
+  peer = null; hostConn = null; conns.clear(); inRoom = false;
+  clearInterval(heartbeat);
+  destroyPlayer();
+  $('#room').hidden = true; $('#landing').hidden = false; landErr(text);
+  $('#host').disabled = false; $('#join').disabled = false;
+}
+function fail(e) {
+  const type = e && e.type;
+  const where = (PEER_OPTIONS.secure ? 'wss' : 'ws') + '://' + PEER_OPTIONS.host + ':' + PEER_OPTIONS.port + PEER_OPTIONS.path;
+  backToLanding(type === 'peer-unavailable'
+    ? 'No room with that code. Check it, or ask the host to start the room first.'
+    : ['socket-error', 'socket-closed', 'server-error', 'network'].includes(type)
+      ? 'Could not reach the room server (' + type + ') at ' + where + '. The hosting may not allow WebSocket connections, or the server is not running.'
+      : 'Could not connect (' + (type || (e && e.message) || 'unknown error') + '). Try again in a moment.');
+}
+function enterRoom() {
+  if (inRoom) return; inRoom = true;
+  playbackUnlocked = isHost; clearTimeout(begin.t); landErr('');
+  $('#landing').hidden = true; $('#room').hidden = false; $('#lost').hidden = true;
+  $('#role').innerHTML = isHost ? 'You are the <b>host</b>' : 'Room <b></b>';
+  if (!isHost) $('#role b').textContent = code;
+  loadChat(); renderChatAll(); renderQueue();
+  if (isHost) {
+    renderUsers(userNames());
+    heartbeat = setInterval(() => { if (S.playing) broadcast({ t: 'state', st: snapshot() }); }, 2000);
+    sysChat('Room is open. Share the invite link.');
+  }
+  history.replaceState(null, '', '#join=' + code);
+  updateControlsUI();
+}
+function startHost() {
+  isHost = true; code = store.get('meh:hostcode') || newCode();
+  openHostPeer(0);
+}
+function openHostPeer(tries) {
+  if (typeof Peer === 'undefined') return backToLanding('The connection library did not load. Check your network and reload.');
+  peer = new Peer('meh-' + code, PEER_OPTIONS);
+  peer.on('open', () => { store.set('meh:hostcode', code); enterRoom(); });
+  peer.on('connection', onGuestConn);
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch {} });
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id' && tries < 5) { try { peer.destroy(); } catch {} code = newCode(); openHostPeer(tries + 1); }
+    else if (!inRoom || (e.type !== 'network' && e.type !== 'disconnected')) fail(e);
+  });
+}
+function onGuestConn(conn) {
+  conn.on('data', (d) => {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'hello') {
+      const name = uniqueName(cleanName(d.name, 'Guest'));
+      conns.set(conn.peer, { conn, name });
+      conn.send({ t: 'state', st: snapshot() });
+      conn.send({ t: 'history', msgs: chat });
+      sysChat(name + ' joined'); broadcastUsers();
+      return;
+    }
+    const g = conns.get(conn.peer);
+    if (g && g.conn === conn) hostApply(d, g.name, (text) => conn.send({ t: 'toast', text }));
+  });
+  const drop = () => {
+    const g = conns.get(conn.peer);
+    if (g && g.conn === conn) { conns.delete(conn.peer); sysChat(g.name + ' left'); broadcastUsers(); }
+  };
+  conn.on('close', drop); conn.on('error', drop);
+}
+function startGuest(c) {
+  isHost = false; playbackUnlocked = false; code = c;
+  if (typeof Peer === 'undefined') return backToLanding('The connection library did not load. Check your network and reload.');
+  peer = new Peer(PEER_OPTIONS);
+  peer.on('error', fail);
+  peer.on('open', () => {
+    hostConn = peer.connect('meh-' + code, { reliable: true });
+    const to = setTimeout(() => { if (!hostConn.open) fail({ type: 'peer-unavailable' }); }, 15000);
+    hostConn.on('open', () => { clearTimeout(to); hostConn.send({ t: 'hello', name: myName }); enterRoom(); $('#lost').hidden = true; });
+    hostConn.on('data', onHostData);
+    hostConn.on('close', () => { if (inRoom) $('#lost').hidden = false; });
+    hostConn.on('error', () => { if (inRoom) $('#lost').hidden = false; });
+  });
+}
+function onHostData(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'state' && d.st) {
+    S.queue = Array.isArray(d.st.queue) ? d.st.queue.filter((i) => i && parseVideo(i.url)).slice(0, 100) : [];
+    S.currentId = d.st.currentId; S.seq = Number(d.st.seq) || 0; S.act = String(d.st.act || ''); S.playing = !!d.st.playing; S.time = Number(d.st.time) || 0; S.at = now();
+    onState();
+  } else if (d.t === 'chat' && d.msg) { chat.push(d.msg); if (chat.length > 500) chat.shift(); saveChat(); renderMsg(d.msg); }
+  else if (d.t === 'history' && Array.isArray(d.msgs)) { chat = d.msgs; saveChat(); renderChatAll(); }
+  else if (d.t === 'users' && Array.isArray(d.names)) renderUsers(d.names.map(String));
+  else if (d.t === 'toast') toast(String(d.text || ''));
+}
+
+/* ---------- UI wiring ---------- */
+function begin(fn) {
+  myName = cleanName($('#name').value, '');
+  if (!myName) { landErr('Enter a name first.'); $('#name').focus(); return; }
+  store.set('meh:name', myName); landErr('Connecting…');
+  $('#host').disabled = true; $('#join').disabled = true;
+  clearTimeout(begin.t);
+  begin.t = setTimeout(() => {
+    if (!inRoom) backToLanding('Could not reach the room server at ' + (PEER_OPTIONS.secure ? 'wss' : 'ws') + '://' + PEER_OPTIONS.host + ':' + PEER_OPTIONS.port + PEER_OPTIONS.path + ' within 12 seconds. Reload and try again; if it keeps happening, the hosting may block WebSocket connections.');
+  }, 12000);
+  try { fn(); } catch (e) { backToLanding('Something went wrong: ' + e.message); }
+}
+$('#host').onclick = () => begin(startHost);
+$('#join').onclick = () => {
+  const c = $('#code').value.trim().toLowerCase().replace(/^meh-/, '');
+  if (!/^[a-z0-9]{4,12}$/.test(c)) { landErr('Enter the room code from your invite link.'); return; }
+  begin(() => startGuest(c));
+};
+$('#leave').onclick = () => { history.replaceState(null, '', location.pathname); location.reload(); };
+$('#rejoin').onclick = () => { try { peer && peer.destroy(); } catch {} inRoom = false; startGuest(code); };
+$('#invite').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(code);
+    toast('Room code copied: ' + code);
+  } catch {
+    const field = document.createElement('textarea');
+    field.value = code; field.style.position = 'fixed'; field.style.opacity = '0';
+    document.body.appendChild(field); field.select();
+    const copied = document.execCommand('copy'); field.remove();
+    toast(copied ? 'Room code copied: ' + code : 'Room code: ' + code);
+  }
+};
+$('#addform').onsubmit = (e) => { e.preventDefault(); const v = $('#url').value.trim(); if (v) { send({ t: 'add', url: v }); $('#url').value = ''; } };
+$('#next').onclick = () => { if (S.currentId) send({ t: 'next', id: S.currentId }); };
+$('#queue').onclick = (e) => { const b = e.target.closest('button[data-act]'); if (b) send({ t: b.dataset.act, id: b.dataset.id }); };
+$('#chatform').onsubmit = (e) => { e.preventDefault(); const v = $('#text').value.trim(); if (v) { send({ t: 'chat', text: v }); $('#text').value = ''; } };
+
+$('#unlockPlayback').onclick = async () => {
+  playbackUnlocked = true;
+  updatePlaybackGate();
+  try { if (P.impl && P.impl.unlock) await P.impl.unlock(); } catch {}
+  syncPlayer();
+  toast('Synchronized playback enabled.');
+};
+
+const theaterButton = $('#theater');
+function updateTheaterButton() {
+  const active = !!document.fullscreenElement || $('#room').classList.contains('theater-mode');
+  theaterButton.textContent = active ? 'Exit theater' : 'Theater mode';
+  theaterButton.setAttribute('aria-pressed', String(active));
+}
+theaterButton.onclick = async () => {
+  const room = $('#room');
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (room.requestFullscreen) await room.requestFullscreen();
+    else room.classList.toggle('theater-mode');
+  } catch {
+    room.classList.toggle('theater-mode');
+    toast('Using theater layout without browser fullscreen.');
+  }
+  updateTheaterButton();
+};
+document.addEventListener('fullscreenchange', updateTheaterButton);
+
+$('#name').value = store.get('meh:name') || '';
+const m = location.hash.match(/join=([a-z0-9-]+)/i);
+if (m) { $('#code').value = m[1].replace(/^meh-/i, ''); $('#name').focus(); }
+if (location.protocol === 'file:') $('#filewarn').hidden = false;
+})();
+</script>
+</body>
+</html>
